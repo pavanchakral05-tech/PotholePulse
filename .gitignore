@@ -1,0 +1,22 @@
+# Local credentials
+config.h
+secrets.h
+.env
+
+# Arduino / build artifacts
+.build/
+build/
+*.bin
+*.elf
+*.hex
+*.map
+*.o
+*.a
+*.d
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
