@@ -1,0 +1,143 @@
+/*
+  PotholePulse - Smart Road Defect Detection and GPS Tracking
+  Hardware: ESP32 + MPU6050 + NEO-6M GPS
+  Cloud: ThingSpeak
+
+  MPU6050: SDA -> GPIO 21, SCL -> GPIO 22
+  GPS:     TX  -> GPIO 16 (ESP32 RX2)
+           RX  -> GPIO 17 (ESP32 TX2)
+
+  Copy config.example.h to config.h and add your credentials.
+*/
+
+#include <Wire.h>
+#include <Adafruit_MPU6050.h>
+#include <Adafruit_Sensor.h>
+#include <TinyGPSPlus.h>
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <math.h>
+#include "config.h"
+
+const char* THINGSPEAK_SERVER = "http://api.thingspeak.com/update";
+
+Adafruit_MPU6050 mpu;
+TinyGPSPlus gps;
+HardwareSerial gpsSerial(2);
+
+const float VIBRATION_THRESHOLD = 15.0f; // Calibrate for your setup.
+const unsigned long UPLOAD_INTERVAL_MS = 15000;
+unsigned long lastUpload = 0;
+
+void connectWiFi() {
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.print("Connecting to Wi-Fi");
+
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\\nWi-Fi connected");
+}
+
+void uploadToThingSpeak(float vibration, double latitude, double longitude) {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Wi-Fi disconnected; upload skipped");
+    return;
+  }
+
+  HTTPClient http;
+  String url = String(THINGSPEAK_SERVER) +
+               "?api_key=" + THINGSPEAK_WRITE_API_KEY +
+               "&field1=" + String(vibration, 2) +
+               "&field2=" + String(latitude, 6) +
+               "&field3=" + String(longitude, 6);
+
+  http.begin(url);
+  int responseCode = http.GET();
+
+  if (responseCode > 0) {
+    Serial.print("ThingSpeak HTTP response: ");
+    Serial.println(responseCode);
+    Serial.println(http.getString());
+  } else {
+    Serial.println("ThingSpeak upload failed");
+  }
+
+  http.end();
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  Wire.begin(21, 22);
+
+  if (!mpu.begin()) {
+    Serial.println("MPU6050 not detected. Check wiring.");
+    while (true) delay(100);
+  }
+
+  mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
+  mpu.setGyroRange(MPU6050_RANGE_500_DEG);
+  mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
+
+  gpsSerial.begin(9600, SERIAL_8N1, 16, 17);
+  connectWiFi();
+
+  Serial.println("PotholePulse system started");
+}
+
+void loop() {
+  while (gpsSerial.available()) {
+    gps.encode(gpsSerial.read());
+  }
+
+  sensors_event_t acceleration;
+  sensors_event_t gyroscope;
+  sensors_event_t temperature;
+  mpu.getEvent(&acceleration, &gyroscope, &temperature);
+
+  const float ax = acceleration.acceleration.x;
+  const float ay = acceleration.acceleration.y;
+  const float az = acceleration.acceleration.z;
+  const float magnitude = sqrtf(ax * ax + ay * ay + az * az);
+
+  Serial.print("Acceleration magnitude: ");
+  Serial.println(magnitude);
+
+  if (magnitude > VIBRATION_THRESHOLD) {
+    Serial.println("Suspected road irregularity detected");
+
+    if (gps.location.isValid()) {
+      const double latitude = gps.location.lat();
+      const double longitude = gps.location.lng();
+
+      Serial.print("Latitude: ");
+      Serial.println(latitude, 6);
+      Serial.print("Longitude: ");
+      Serial.println(longitude, 6);
+
+      if (millis() - lastUpload >= UPLOAD_INTERVAL_MS) {
+        uploadToThingSpeak(magnitude, latitude, longitude);
+        lastUpload = millis();
+      }
+    } else {
+      Serial.println("Waiting for a valid GPS location");
+    }
+  }
+
+  delay(200);
+}
+
+
+
+# Copy this file to config.h and fill in your own credentials.
+# Do NOT commit config.h or share your API key publicly.
+
+#pragma once
+
+#define WIFI_SSID "YOUR_WIFI_NAME"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+#define THINGSPEAK_WRITE_API_KEY "YOUR_THINGSPEAK_WRITE_API_KEY"
+
