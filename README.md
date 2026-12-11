@@ -95,28 +95,6 @@ Check your exact module pinout and voltage requirements before powering the circ
 
 The firmware uses a 15-second upload interval. Confirm your ThingSpeak account/channel limits before changing it.
 
-## Repository structure
-
-```text
-PotholePulse/
-├── README.md
-├── LICENSE
-├── .gitignore
-├── CONTRIBUTING.md
-├── firmware/
-│   └── PotholePulse_ESP32/
-│       ├── PotholePulse_ESP32.ino
-│       └── config.example.h
-├── hardware/
-│   └── README.md
-├── docs/
-│   ├── SYSTEM_OVERVIEW.md
-│   ├── WIRING.md
-│   └── TESTING.md
-└── data/
-    └── sample/
-        └── README.md
-```
 
 ## Limitations
 
